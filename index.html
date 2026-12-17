@@ -178,15 +178,19 @@ function updDeg(){
 }
 function nearest(m){let b=0,bd=1e9;for(let i=0;i<deg.length;i++){const d=wrap(m-deg[i].pc);if(Math.abs(d)<Math.abs(bd)){bd=d;b=i}}return{i:b,d:bd}}
 
-function yin(b,sr){
-  const tMax=Math.min(Math.floor(sr/65),b.length>>1),tMin=Math.max(2,Math.floor(sr/1200)),W=b.length-tMax;
+// McLeod Pitch Method (as in Tartini / pitchy tuners). K=0.97 (pitchy uses 0.9) avoids reading the octave above
+// when the mic barely picks up the fundamental, while still never picking a sub-octave on normal voices.
+function pitch(b,sr){
+  const N=b.length,tMax=Math.min(Math.floor(sr/65),N>>1);
   if(!yd||yd.length<tMax+2)yd=new Float32Array(tMax+2);
-  let sum=0,best=-1;yd[0]=1;
-  for(let t=1;t<=tMax;t++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}sum+=s;yd[t]=sum?s*t/sum:1}
-  for(let t=tMin;t<=tMax;t++)if(yd[t]<0.15){while(t<tMax&&yd[t+1]<yd[t])t++;best=t;break}
-  if(best<0){let m=1;for(let t=tMin;t<=tMax;t++)if(yd[t]<m){m=yd[t];best=t}if(m>0.3)return 0}
-  const a=yd[best-1],c=yd[best],e=best<tMax?yd[best+1]:c,den=a-2*c+e;
-  return sr/(best+(den?0.5*(a-e)/den:0));
+  for(let t=0;t<=tMax+1;t++){let ac=0,m=0;for(let i=0;i<N-t;i++){ac+=b[i]*b[i+t];m+=b[i]*b[i]+b[i+t]*b[i+t]}yd[t]=m?2*ac/m:0}
+  const pk=[];let t=1;
+  while(t<tMax&&yd[t]>0)t++;
+  while(t<tMax){while(t<tMax&&yd[t]<=0)t++;let bt=-1;while(t<tMax&&yd[t]>0){if(bt<0||yd[t]>yd[bt])bt=t;t++}if(bt>0)pk.push(bt)}
+  let mx=0;for(const q of pk)mx=Math.max(mx,yd[q]);
+  if(mx<0.7)return 0;
+  const p=pk.find(q=>yd[q]>=0.97*mx),a=yd[p-1],c=yd[p],e=yd[p+1],den=a-2*c+e,f=sr/(p+(den?0.5*(a-e)/den:0));
+  return f>=65&&f<=1200?f:0;
 }
 const rms=b=>{let r=0;for(let i=0;i<b.length;i++)r+=b[i]*b[i];return Math.sqrt(r/b.length)};
 const to440=f=>6900+1200*Math.log2(f/440);
@@ -203,7 +207,7 @@ async function analyze(file,prog){
   const N=1<<Math.round(Math.log2(SR*0.064)),H=Math.round(SR*0.02),out=[];
   for(let i=0,n=0;i+N<=x.length;i+=H,n++){
     const fr=x.subarray(i,i+N);let m=NaN;
-    if(rms(fr)>GATE){const f=yin(fr,SR);if(f)m=to440(f)}
+    if(rms(fr)>GATE){const f=pitch(fr,SR);if(f)m=to440(f)}
     out.push(m);
     if(n%250==0){prog(i/x.length);await new Promise(r=>setTimeout(r,0))}
   }
@@ -228,7 +232,7 @@ function push(x,p){const s=score(p,x);take.t.push(x);take.p.push(p);take.dev.pus
 
 function sample(){
   an.getFloatTimeDomainData(tb);
-  let m=NaN;if(rms(tb)>GATE){const f=yin(tb,ctx.sampleRate);if(f)m=to440(f)-a4off()}
+  let m=NaN;if(rms(tb)>GATE){const f=pitch(tb,ctx.sampleRate);if(f)m=to440(f)-a4off()}
   mb.push(m);if(mb.length>5)mb.shift();
   let p=NaN;if(isFinite(m)){const v=mb.filter(isFinite).sort((a,b)=>a-b);p=v[v.length>>1]}
   const now=ctx.currentTime-take.t0,x=take.ref?take.pos0+now-num('lat',0.0001)/1000:now;
