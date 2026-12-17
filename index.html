@@ -159,6 +159,8 @@ function pcName(pc,short){
   if(lang=='fa')return NAT[up]?N[up]+' کرن':N[lo]+' سری';
   return NAT[up]?N[up]+(short?'k':' koron'):N[lo]+(short?'s':' sori');
 }
+// octave number of the note pcName names (e.g. 7 cents below C4, or C koron, still counts as octave 4)
+function oct(m){m=Math.round(m);const pc=mod(m,1200),lo=Math.floor(pc/100),off=pc-lo*100,s=off<=12?lo:off>=88||NAT[(lo+1)%12]?lo+1:lo;return Math.floor((m-pc+s*100)/1200)-1}
 function parseSteps(s,k){
   const out=[];
   for(const x of s.trim().split(/[\s,]+/)){
@@ -178,18 +180,35 @@ function updDeg(){
 }
 function nearest(m){let b=0,bd=1e9;for(let i=0;i<deg.length;i++){const d=wrap(m-deg[i].pc);if(Math.abs(d)<Math.abs(bd)){bd=d;b=i}}return{i:b,d:bd}}
 
-// McLeod Pitch Method (as in Tartini / pitchy tuners). K=0.97 (pitchy uses 0.9) avoids reading the octave above
-// when the mic barely picks up the fundamental, while still never picking a sub-octave on normal voices.
+let FR=null,FI=null,SP=null;
+function fft(re,im){const M=re.length;
+  for(let i=1,j=0;i<M;i++){let bit=M>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=M;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;
+    for(let i=0;i<M;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const p=i+k,q=p+h,tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+function buf(M){if(!FR||FR.length!==M){FR=new Float64Array(M);FI=new Float64Array(M)}else{FR.fill(0);FI.fill(0)}}
+// McLeod Pitch Method (Tartini / pitchy), autocorrelation by FFT like pitchy. Then a harmonic check (the idea behind
+// aubio's "mcomb"): phone mics can record the fundamental ~25 dB below its octave, which makes every correlation
+// tuner read one octave high. If clear peaks sit at 1/2 the found frequency, the real note is an octave lower.
 function pitch(b,sr){
-  const N=b.length,tMax=Math.min(Math.floor(sr/65),N>>1);
+  const N=b.length,tMax=Math.min(Math.floor(sr/65),N>>1),M=2<<Math.ceil(Math.log2(N));
+  buf(M);for(let i=0;i<N;i++)FR[i]=b[i];
+  fft(FR,FI);for(let i=0;i<M;i++){FR[i]=FR[i]*FR[i]+FI[i]*FI[i];FI[i]=0}fft(FR,FI);
   if(!yd||yd.length<tMax+2)yd=new Float32Array(tMax+2);
-  for(let t=0;t<=tMax+1;t++){let ac=0,m=0;for(let i=0;i<N-t;i++){ac+=b[i]*b[i+t];m+=b[i]*b[i]+b[i+t]*b[i+t]}yd[t]=m?2*ac/m:0}
-  const pk=[];let t=1;
-  while(t<tMax&&yd[t]>0)t++;
+  let m=0;for(let i=0;i<N;i++)m+=2*b[i]*b[i];
+  for(let t=0;t<=tMax+1;t++){yd[t]=m?2*(FR[t]/M)/m:0;m-=b[t]*b[t]+b[N-1-t]*b[N-1-t]}
+  const pk=[];let t=1;while(t<tMax&&yd[t]>0)t++;
   while(t<tMax){while(t<tMax&&yd[t]<=0)t++;let bt=-1;while(t<tMax&&yd[t]>0){if(bt<0||yd[t]>yd[bt])bt=t;t++}if(bt>0)pk.push(bt)}
-  let mx=0;for(const q of pk)mx=Math.max(mx,yd[q]);
-  if(mx<0.7)return 0;
-  const p=pk.find(q=>yd[q]>=0.97*mx),a=yd[p-1],c=yd[p],e=yd[p+1],den=a-2*c+e,f=sr/(p+(den?0.5*(a-e)/den:0));
+  let mx=0;for(const q of pk)mx=Math.max(mx,yd[q]);if(mx<0.7)return 0;
+  const p=pk.find(q=>yd[q]>=0.97*mx),a=yd[p-1],c=yd[p],e=yd[p+1],den=a-2*c+e;
+  let f=sr/(p+(den?0.5*(a-e)/den:0));
+  if(f<700&&f/2>=65){
+    buf(M);for(let i=0;i<N;i++)FR[i]=b[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));fft(FR,FI);
+    const bw=sr/M,mg=i=>i>0&&i<M/2?Math.hypot(FR[i],FI[i]):0;
+    const pv=g=>{const c=Math.round(g/bw),r=Math.max(1,Math.round(0.03*g/bw));let v=0;for(let i=c-r;i<=c+r;i++)v=Math.max(v,mg(i));return v};
+    let top=0;for(let k=1;k<=6;k++)top=Math.max(top,pv(k*f));
+    const h=pv(f/2),fl=(pv(f/4)+pv(3*f/4))/2;
+    if(h>5*fl&&h>0.01*top)f/=2;
+  }
   return f>=65&&f<=1200?f:0;
 }
 const rms=b=>{let r=0;for(let i=0;i<b.length;i++)r+=b[i]*b[i];return Math.sqrt(r/b.length)};
@@ -201,10 +220,10 @@ function ensureCtx(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioCont
 async function analyze(file,prog){
   ensureCtx();
   const buf=await new Promise((ok,no)=>file.arrayBuffer().then(ab=>ctx.decodeAudioData(ab,ok,no)).catch(no));
-  let x,SR=16000;
+  let x,SR=24000;
   try{const o=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(buf.duration*SR),SR);const s=o.createBufferSource();s.buffer=buf;s.connect(o.destination);s.start(0);x=(await o.startRendering()).getChannelData(0)}
   catch(e){SR=buf.sampleRate;x=buf.getChannelData(0)}
-  const N=1<<Math.round(Math.log2(SR*0.064)),H=Math.round(SR*0.02),out=[];
+  const N=Math.round(SR*0.064),H=Math.round(SR*0.02),out=[];
   for(let i=0,n=0;i+N<=x.length;i+=H,n++){
     const fr=x.subarray(i,i+N);let m=NaN;
     if(rms(fr)>GATE){const f=pitch(fr,SR);if(f)m=to440(f)}
@@ -246,7 +265,7 @@ function show(p,s,x){
   $('note').style.opacity=1;
   $('hz').textContent=nf((a4()*Math.pow(2,(p-6900)/1200)).toFixed(1))+t('hz');
   if(!isFinite(s.dev)){$('note').textContent=pcName(p);$('cents').textContent='–';$('state').textContent=t('silent');return}
-  const o=Math.floor(Math.round(s.tgt)/1200)-1;
+  const o=oct(s.tgt);
   $('note').textContent=pcName(s.tgt)+' '+nf(o);
   $('cents').textContent=sg(s.dev)+'¢';$('cents').style.color=colFor(s.dev);
   $('needle').style.left=(50+Math.max(-50,Math.min(50,s.dev)))+'%';
@@ -283,7 +302,7 @@ function draw(){
   for(let o=Math.floor(y0/1200);o<=Math.ceil(y1/1200);o++)for(let i=deg.length-1;i>=0;i--){
     const m=o*1200+deg[i].pc;if(m<y0||m>y1)continue;const y=Y(m),tonic=deg[i].c==0;
     g.strokeStyle=tonic?cols.sf:cols.ln;g.lineWidth=tonic?2:1;g.beginPath();g.moveTo(L,y);g.lineTo(W,y);g.stroke();
-    if(Math.abs(y-lastY)>=13||tonic){g.fillStyle=tonic?cols.sf:cols.mu;g.fillText(deg[i].sh+(lang=='fa'?' ':'')+nf(o-1),4,y);lastY=y}
+    if(Math.abs(y-lastY)>=13||tonic){g.fillStyle=tonic?cols.sf:cols.mu;g.fillText(deg[i].sh+(lang=='fa'?' ':'')+nf(oct(m)),4,y);lastY=y}
   }
   const refShown=ref&&(run?T.ref:(T?T.ref:isRef()));
   if(refShown){
