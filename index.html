@@ -327,9 +327,13 @@ function micMsg(e){
   return t('micErr')+(e&&(e.message||e.name)||e);
 }
 async function startMic(){
-  ensureCtx();await ctx.resume();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NotAllowedError'};
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  // iOS Safari: an AudioContext made before the mic opens can read it at the wrong sample rate (pitch shifted). Make a fresh one now.
+  const sr=(stream.getAudioTracks()[0].getSettings||(()=>({})))().sampleRate,AC=window.AudioContext||window.webkitAudioContext;
+  if(ctx)try{await ctx.close()}catch(e){}
+  try{ctx=sr?new AC({sampleRate:sr}):new AC()}catch(e){ctx=new AC()}
+  await ctx.resume();
   const s=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=2048;s.connect(an);tb=new Float32Array(an.fftSize);
 }
 function stopMic(){if(stream)stream.getTracks().forEach(x=>x.stop());stream=null;an=null}
@@ -346,7 +350,7 @@ $('go').onclick=async()=>{
     src=ctx.createBufferSource();src.buffer=ref.buf;gain=ctx.createGain();gain.gain.value=+$('vol').value;
     src.connect(gain);gain.connect(ctx.destination);src.onended=()=>{if(run)stop()};src.start(0,take.pos0);
   }
-  take.t0=ctx.currentTime;run=true;label();$('state').textContent=t('listen');
+  take.t0=ctx.currentTime;run=true;label();$('state').textContent=t('listen');$('hz').textContent=nf(ctx.sampleRate/1000)+' kHz';
 };
 function stop(){
   run=false;if(src){src.onended=null;try{src.stop()}catch(e){}src=null}
