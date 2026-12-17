@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kook pitch trainer</title>
+<meta name="claude:search" content="A pitch trainer for singing in Persian dastgah scales with microtonal koron and sori notes, in English or Persian. Pick a tonic, dastgah and A4 tuning, sing into the microphone, and see how many cents you are off on a live scrolling pitch graph. Load a reference vocal or instrument recording to compare your singing against it, like a simple Melodyne or vocal tuner.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3f8,#0b1530);--pn:light-dark(#fff,#12214a);--ink:light-dark(#0b1530,#e8eefa);--mu:light-dark(#56627f,#95a4c8);--ln:light-dark(#d5dceb,#243770);--tq:light-dark(#0a7f85,#2fc8cb);--sf:light-dark(#b86a00,#f5b23e);--ok:light-dark(#14894a,#3bd47f);--wa:light-dark(#a87800,#f2c43c);--bd:light-dark(#c9342a,#ff6457);--rf:light-dark(#b4bed3,#4a5c8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Vazirmatn,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--tq);color:#fff;padding:14px 16px}
+header>div{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+h1{margin:0;font-size:34px;line-height:1.05;font-weight:800}
+header p{margin:0;opacity:.9;flex:1 1 14em}
+#lang{width:auto;background:none;color:#fff;border:1px solid #fff;padding:0 16px}
+main{max-width:1240px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 340px}}
+.card{background:var(--pn);border-radius:14px;padding:14px 16px}
+#read{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 16px}
+#note{font-size:46px;font-weight:800;line-height:1.15}
+#cents{font-size:46px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+#meter{grid-column:1/-1;position:relative;height:12px;margin:14px 0 6px;border-radius:6px;background:linear-gradient(90deg,var(--bd),var(--wa) 30%,var(--ok) 44%,var(--ok) 56%,var(--wa) 70%,var(--bd))}
+#needle{position:absolute;left:50%;top:-7px;width:4px;height:26px;margin-left:-2px;border-radius:2px;background:var(--ink);transition:left .08s}
+#sub{grid-column:1/-1;color:var(--mu);font-size:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+canvas{display:block;width:100%;height:min(54vh,480px);background:var(--pn);border-radius:14px;margin-top:16px;touch-action:pan-y}
+aside{display:grid;gap:16px;align-content:start}
+h2{font-size:17px;margin:0 0 10px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mu)}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--tq)}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--tq);flex:none}
+input[type=file]{padding:8px}
+:focus-visible{outline:3px solid var(--sf);outline-offset:2px}
+button{cursor:pointer;font-weight:600}
+#go{background:var(--sf);color:#1d1100;border:0;font-weight:800;font-size:19px;min-height:54px}
+#go.on{background:var(--bd);color:#fff}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.seg label{display:block;position:relative}
+.seg input{position:absolute;opacity:0;width:1px}
+.seg span{display:grid;place-items:center;min-height:44px;border-radius:10px;border:1px solid var(--ln);color:var(--ink);font-size:15px;font-weight:600;text-align:center}
+.seg input:checked+span{background:var(--tq);border-color:var(--tq);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--sf)}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.one{margin-bottom:10px}
+.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px}
+.hint{font-size:13px;color:var(--mu);margin:8px 0 0}
+#notes{font-size:14px;margin:6px 0 0;color:var(--ink)}
+#msg{color:var(--bd);font-size:14px;margin:8px 0 0}
+#msg:empty,#refInfo:empty{display:none}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.figs b{display:block;font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--mu)}
+.bar{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3.8em;align-items:center;gap:8px;font-size:14px;margin:4px 0}
+.bar em{font-style:normal;text-align:end;font-variant-numeric:tabular-nums}
+.tr{position:relative;height:12px;background:var(--bg);border-radius:6px}
+.tr::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mu)}
+.tr i{position:absolute;top:0;bottom:0;border-radius:6px}
+#stats h2 small{font-weight:400;color:var(--mu)}
+.hide{display:none!important}
+@media(prefers-reduced-motion:reduce){#needle{transition:none}}
+</style>
+</head>
+<body>
+<header><div><h1 data-i="title">Kook</h1><p data-i="tag">Pitch trainer for Persian dastgah, with koron and sori</p><button id="lang" lang="fa">فارسی</button></div></header>
+<main>
+<section>
+  <div class="card" id="read">
+    <div id="note">–</div><div id="cents" dir="ltr">0¢</div>
+    <div id="meter" dir="ltr"><i id="needle"></i></div>
+    <div id="sub"><span id="state">Press Start and sing</span><span id="hz" dir="ltr"></span></div>
+  </div>
+  <canvas id="cv" aria-label="Pitch graph"></canvas>
+  <div class="card" id="stats" style="margin-top:16px"><h2 data-i="take">Your take</h2><p class="hint" style="margin:0" data-i="takeHint">After you stop, this shows how much in tune you were, overall and for each note of the scale.</p></div>
+</section>
+<aside>
+  <div class="card">
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="mode" id="mscale" checked><span data-i="mScale">Free (scale)</span></label>
+      <label><input type="radio" name="mode" id="mref"><span data-i="mRef">With reference</span></label>
+    </div>
+    <button id="go">Start mic</button>
+    <p id="msg"></p>
+    <p class="hint" data-i="phones">Use wired headphones when a reference is playing, so the mic hears only you.</p>
+  </div>
+  <div class="card">
+    <h2 data-i="scale">Scale</h2>
+    <div class="row">
+      <label><span data-i="a4">A4 (Hz)</span><input id="a4" type="number" inputmode="decimal" value="440" min="380" max="500" step="0.1"></label>
+      <label><span data-i="kor">Koron / sori size (¢)</span><input id="kor" type="number" inputmode="decimal" value="50" min="10" max="90" step="1"></label>
+    </div>
+    <div class="row">
+      <label><span data-i="ton">Tonic</span><select id="ton"></select></label>
+      <label><span data-i="acc">Tonic accidental</span><select id="acc"><option value="0"></option><option value="-1"></option><option value="1"></option></select></label>
+    </div>
+    <label class="one"><span data-i="pre">Dastgah / avaz</span><select id="pre"></select></label>
+    <label class="one"><span data-i="steps">Steps from tonic</span><input id="steps" dir="ltr" autocomplete="off" spellcheck="false"></label>
+    <p id="notes"></p>
+    <p class="hint" data-i="stepsHint">Steps are semitones above the tonic. Add k for koron (lowered by the koron size) or s for sori (raised), e.g. 2k. Numbers 12 and up are read as exact cents, e.g. 0 165 300. Edit a preset freely to match your teacher's intonation.</p>
+    <label class="one" style="margin-top:10px"><span data-i="tol">In-tune tolerance (±¢)</span><input id="tol" type="number" inputmode="decimal" value="15" min="3" max="50" step="1"></label>
+  </div>
+  <div class="card" id="refSet">
+    <h2 data-i="ref">Reference</h2>
+    <label class="one"><span data-i="refFile">Reference song: vocal or a single instrument</span><input id="refIn" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac"></label>
+    <p class="hint" id="refInfo"></p>
+    <label class="one"><span><span data-i="startAt">Start at</span> <span id="posT">0:00</span></span><input id="pos" type="range" min="0" max="0" step="0.5" value="0"></label>
+    <div class="row">
+      <label><span data-i="vol">Reference volume</span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+      <label><span data-i="lat">Latency (ms)</span><input id="lat" type="number" inputmode="numeric" value="80" min="0" max="500" step="5"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="fold" checked><span data-i="fold">Ignore octave (sing an octave above or below)</span></label>
+    <p class="hint" data-i="refHint">The app finds the reference melody itself. It works best with a solo voice or one melodic instrument (tar, setar, ney, violin…). Raise the latency if your line is always late against the grey band.</p>
+  </div>
+  <div class="card">
+    <h2 data-i="rec">Analyze a recording</h2>
+    <label><span data-i="recFile">A take you recorded, e.g. in Voice Memos</span><input id="recIn" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac"></label>
+    <p class="hint" id="recInfo"></p>
+  </div>
+</aside>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const FA={title:'کوک',tag:'تمرین کوک صدا در دستگاه‌های ایرانی، با کرن و سری',take:'اجرای شما',takeHint:'پس از توقف، اینجا نشان داده می‌شود چقدر کوک بودید؛ در کل و برای هر نت گام.',mScale:'آزاد (گام)',mRef:'با نمونه',phones:'وقتی نمونه پخش می‌شود از هدفون سیمی استفاده کنید تا میکروفون فقط صدای شما را بشنود.',scale:'گام',a4:'لا۴ (هرتز)',kor:'اندازهٔ کرن / سری (سنت)',ton:'نت پایه (تونیک)',acc:'عرضی نت پایه',pre:'دستگاه / آواز',steps:'فاصله‌ها از نت پایه',stepsHint:'فاصله‌ها به نیم‌پرده از نت پایه‌اند. برای کرن k و برای سری s اضافه کنید، مثلاً 2k. اعداد ۱۲ و بالاتر سنت دقیق خوانده می‌شوند، مثلاً 0 165 300. پیش‌فرض‌ها را آزادانه مطابق کوک استادتان تغییر دهید.',tol:'حد مجاز کوک (± سنت)',ref:'نمونه',refFile:'آهنگ نمونه: آواز یا یک ساز',startAt:'شروع از',vol:'بلندی صدای نمونه',lat:'تأخیر (میلی‌ثانیه)',fold:'نادیده گرفتن اکتاو (یک اکتاو بالاتر یا پایین‌تر بخوانید)',refHint:'برنامه ملودی نمونه را خودش پیدا می‌کند. با آواز تنها یا یک ساز ملودیک (تار، سه‌تار، نی، کمانچه…) بهتر کار می‌کند. اگر خط شما همیشه از نوار خاکستری عقب‌تر است، تأخیر را بیشتر کنید.',rec:'تحلیل یک ضبط',recFile:'اجرایی که ضبط کرده‌اید، مثلاً در Voice Memos'};
+const D={en:{start:'Start mic',play:'Play & sing',stop:'Stop',idle:'Press Start and sing',listen:'Listening…',silent:'Reference is silent here',inT:'In tune',sharp:'Sharp',flat:'Flat',vsR:' vs reference',vsS:' vs scale',stopped:'Stopped. The graph shows the whole take.',empty:'Scale notes are the lines; the orange one is the tonic.',noP:'No pitch was detected. Sing closer to the mic, or check the mic permission.',noPR:'No pitch was detected while the reference was sounding.',within:'of sung time within ±',cent:'¢',avg:'average distance',tNone:'no sharp/flat tendency',tSharp:'tendency: sharp',tFlat:'tendency: flat',each:'Each note',eachS:'average, + is sharp',bars:'Bars run from −50 to +50 cents.',byRef:' Notes are grouped by the reference note.',needRef:'Load a reference recording first.',frame:'The microphone is blocked inside the Claude preview on every device. Open Kook from its own https link (for example Netlify or GitHub Pages) in Safari.',insecure:'The microphone only works on a secure https address. Open Kook from an https link, not from a file.',denied:'Microphone permission is off. In Safari tap “aA” in the address bar → Website Settings → Microphone → Allow. Also check iPhone/iPad Settings → Apps → Safari → Microphone → Ask.',micErr:'Could not start the microphone: ',reading:'Reading…',finding:'Finding the melody… ',analyzing:'Analyzing… ',found:'melody found in ',ofSong:' of the song',bad:'Could not read this file. Try MP3, M4A or WAV.',recDone:'Recording analyzed. The graph shows the whole take.',recHint:'Checked against the scale, or against the reference if one is loaded and “With reference” is on. The recording should start at the “Start at” point.',nat:'natural',koron:'koron',sori:'sori',hz:' Hz',vs:{true:'vs reference',false:'vs scale'}},
+fa:{start:'شروع میکروفون',play:'پخش و خواندن',stop:'توقف',idle:'شروع را بزنید و بخوانید',listen:'در حال شنیدن…',silent:'نمونه اینجا ساکت است',inT:'کوک',sharp:'بالاتر',flat:'پایین‌تر',vsR:' نسبت به نمونه',vsS:' نسبت به گام',stopped:'متوقف شد. نمودار کل اجرا را نشان می‌دهد.',empty:'خطوط، نت‌های گام‌اند؛ خط نارنجی نت پایه است.',noP:'صدایی تشخیص داده نشد. نزدیک‌تر به میکروفون بخوانید یا اجازهٔ میکروفون را بررسی کنید.',noPR:'هنگام پخش نمونه صدایی تشخیص داده نشد.',within:'از زمان خواندن در محدودهٔ ±',cent:' سنت',avg:'میانگین فاصله (سنت)',tNone:'بدون گرایش بالا یا پایین',tSharp:'گرایش: بالاتر',tFlat:'گرایش: پایین‌تر',each:'هر نت',eachS:'میانگین؛ + یعنی بالاتر',bars:'نوارها از −۵۰ تا +۵۰ سنت‌اند.',byRef:' نت‌ها بر اساس نت نمونه دسته‌بندی شده‌اند.',needRef:'ابتدا یک فایل نمونه بارگذاری کنید.',frame:'میکروفون در پیش‌نمایش Claude روی همهٔ دستگاه‌ها مسدود است. «کوک» را از لینک https خودش (مثلاً Netlify یا GitHub Pages) در سافاری باز کنید.',insecure:'میکروفون فقط روی آدرس امن https کار می‌کند. «کوک» را از یک لینک https باز کنید، نه از فایل.',denied:'اجازهٔ میکروفون خاموش است. در سافاری روی «aA» در نوار آدرس بزنید ← Website Settings ← Microphone ← Allow. همچنین در Settings ← Apps ← Safari ← Microphone گزینهٔ Ask را انتخاب کنید.',micErr:'میکروفون شروع نشد: ',reading:'در حال خواندن…',finding:'یافتن ملودی… ',analyzing:'در حال تحلیل… ',found:'ملودی در ',ofSong:' آهنگ پیدا شد',bad:'این فایل خوانده نشد. MP3، M4A یا WAV را امتحان کنید.',recDone:'ضبط تحلیل شد. نمودار کل اجرا را نشان می‌دهد.',recHint:'با گام سنجیده می‌شود، یا اگر نمونه بارگذاری شده و «با نمونه» روشن است، با نمونه. ضبط باید از نقطهٔ «شروع از» آغاز شود.',nat:'طبیعی',koron:'کرن',sori:'سری',hz:' هرتز',vs:{true:'نسبت به نمونه',false:'نسبت به گام'}}};
+const NM=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'],NAT=[1,0,1,0,1,1,0,1,0,1,0,1];
+const NMF=['دو','دو دیز','ر','می بمل','می','فا','فا دیز','سل','لا بمل','لا','سی بمل','سی'];
+const Q24=NM.map((_,i)=>i+' '+i+'s').join(' ');
+const PRE=[["Shur (also Abu Ata, Dashti)","شور (ابوعطا، دشتی)","0 2k 3 5 7 8 10"],["Bayat-e Tork","بیات ترک","0 2 4k 5 7 9 10"],["Afshari","افشاری","0 2k 3 5 7k 8 10"],["Homayun","همایون","0 2k 4 5 7 8 10"],["Bayat-e Esfahan","بیات اصفهان","0 2 3 5 7 8 11"],["Chahargah","چهارگاه","0 2k 4 5 7 9k 11"],["Segah","سه‌گاه","0 1s 3s 5 6s 8s 10s"],["Nava","نوا","0 2 3 5 7 8 10"],["Mahur / Rast-Panjgah","ماهور / راست‌پنجگاه","0 2 4 5 7 9 11"],["Chromatic, 12 notes","کروماتیک، ۱۲ نت","0 1 2 3 4 5 6 7 8 9 10 11"],["Quarter tones, 24 notes","ربع‌پرده، ۲۴ نت",Q24],["Custom","دلخواه",""]];
+const CUSTOM=PRE.length-1,GATE=0.006;
+const mod=(x,m)=>((x%m)+m)%m,wrap=x=>x-1200*Math.round(x/1200);
+const cv=$('cv'),g=cv.getContext('2d');
+let lang='en',ctx,stream,an,tb,src,gain,ref=null,take=null,run=false,dirty=true,mb=[],octs=[],shift=0,deg=[],yc=5700,yd=null,cols={},fc=0;
+const t=k=>D[lang][k];
+const nf=x=>lang=='fa'?String(x).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]).replace('%','٪'):String(x);
+const EN={};document.querySelectorAll('[data-i]').forEach(e=>EN[e.dataset.i]=e.textContent);
+
+const KEYS=['a4','kor','ton','acc','pre','steps','tol','vol','lat','fold','mref'];
+const val=e=>e.type=='checkbox'||e.type=='radio'?e.checked:e.value;
+function save(){try{const o=Object.fromEntries(KEYS.map(k=>[k,val($(k))]));o.lang=lang;localStorage.kook=JSON.stringify(o)}catch(e){}}
+let saved={};try{saved=JSON.parse(localStorage.kook||'{}')}catch(e){}
+
+const num=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)&&v>0?v:d};
+const a4=()=>num('a4',440),kor=()=>num('kor',50),tol=()=>num('tol',15);
+const a4off=()=>1200*Math.log2(a4()/440);
+const isRef=()=>$('mref').checked;
+
+function pcName(pc,short){
+  pc=mod(Math.round(pc),1200);const lo=Math.floor(pc/100),off=pc-lo*100,N=lang=='fa'?NMF:NM;
+  if(off<=12)return N[lo%12];if(off>=88)return N[(lo+1)%12];
+  const up=(lo+1)%12;
+  if(lang=='fa')return NAT[up]?N[up]+' کرن':N[lo]+' سری';
+  return NAT[up]?N[up]+(short?'k':' koron'):N[lo]+(short?'s':' sori');
+}
+function parseSteps(s,k){
+  const out=[];
+  for(const x of s.trim().split(/[\s,]+/)){
+    const m=x.match(/^(-?\d+(?:\.\d+)?)([ks]?)$/i);if(!m)continue;
+    let c=parseFloat(m[1]);c=c<12?c*100:c;
+    if(/k/i.test(m[2]))c-=k;if(/s/i.test(m[2]))c+=k;
+    out.push(mod(c,1200));
+  }
+  return [...new Set(out.map(c=>Math.round(c*10)/10))];
+}
+function updDeg(){
+  const k=kor(),tp=+$('ton').value*100+ +$('acc').value*k;
+  let st=parseSteps($('steps').value,k);if(!st.length)st=[0];
+  deg=st.map(c=>{const pc=mod(tp+c,1200);return{pc,c,name:pcName(pc),sh:pcName(pc,true)}});
+  $('notes').textContent=deg.map(d=>d.name).join(' · ');
+  dirty=true;
+}
+function nearest(m){let b=0,bd=1e9;for(let i=0;i<deg.length;i++){const d=wrap(m-deg[i].pc);if(Math.abs(d)<Math.abs(bd)){bd=d;b=i}}return{i:b,d:bd}}
+
+function yin(b,sr){
+  const tMax=Math.min(Math.floor(sr/65),b.length>>1),tMin=Math.max(2,Math.floor(sr/1200)),W=b.length-tMax;
+  if(!yd||yd.length<tMax+2)yd=new Float32Array(tMax+2);
+  let sum=0,best=-1;yd[0]=1;
+  for(let t=1;t<=tMax;t++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}sum+=s;yd[t]=sum?s*t/sum:1}
+  for(let t=tMin;t<=tMax;t++)if(yd[t]<0.15){while(t<tMax&&yd[t+1]<yd[t])t++;best=t;break}
+  if(best<0){let m=1;for(let t=tMin;t<=tMax;t++)if(yd[t]<m){m=yd[t];best=t}if(m>0.3)return 0}
+  const a=yd[best-1],c=yd[best],e=best<tMax?yd[best+1]:c,den=a-2*c+e;
+  return sr/(best+(den?0.5*(a-e)/den:0));
+}
+const rms=b=>{let r=0;for(let i=0;i<b.length;i++)r+=b[i]*b[i];return Math.sqrt(r/b.length)};
+const to440=f=>6900+1200*Math.log2(f/440);
+const refAt=x=>{if(!ref)return NaN;const v=ref.p[Math.round(x/ref.hop)];return v===undefined?NaN:v-a4off()};
+
+function ensureCtx(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();return ctx}
+
+async function analyze(file,prog){
+  ensureCtx();
+  const buf=await new Promise((ok,no)=>file.arrayBuffer().then(ab=>ctx.decodeAudioData(ab,ok,no)).catch(no));
+  let x,SR=16000;
+  try{const o=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(buf.duration*SR),SR);const s=o.createBufferSource();s.buffer=buf;s.connect(o.destination);s.start(0);x=(await o.startRendering()).getChannelData(0)}
+  catch(e){SR=buf.sampleRate;x=buf.getChannelData(0)}
+  const N=1<<Math.round(Math.log2(SR*0.064)),H=Math.round(SR*0.02),out=[];
+  for(let i=0,n=0;i+N<=x.length;i+=H,n++){
+    const fr=x.subarray(i,i+N);let m=NaN;
+    if(rms(fr)>GATE){const f=yin(fr,SR);if(f)m=to440(f)}
+    out.push(m);
+    if(n%250==0){prog(i/x.length);await new Promise(r=>setTimeout(r,0))}
+  }
+  const p=new Float32Array(out.length).fill(NaN);
+  for(let i=0;i<out.length;i++){if(!isFinite(out[i]))continue;const v=out.slice(Math.max(0,i-2),i+3).filter(isFinite).sort((a,b)=>a-b);p[i]=v[v.length>>1]}
+  return{buf,p,hop:H/SR,dur:buf.duration,name:file.name};
+}
+const mmss=s=>nf(Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'));
+const pct=x=>nf(Math.round(x)+'%');
+
+function score(p,x){
+  if(!isFinite(p))return{dev:NaN,di:-1,tgt:NaN};
+  if(take.ref){
+    const rp=refAt(x);if(!isFinite(rp))return{dev:NaN,di:-1,tgt:NaN};
+    let d=p-rp;
+    if($('fold').checked){octs.push(Math.round(d/1200));if(octs.length>60)octs.shift();const o=[...octs].sort((a,b)=>a-b);shift=o[o.length>>1]*1200;d=wrap(d)}else shift=0;
+    return{dev:d,di:nearest(rp).i,tgt:p-d};
+  }
+  const n=nearest(p);return{dev:n.d,di:n.i,tgt:p-n.d};
+}
+function push(x,p){const s=score(p,x);take.t.push(x);take.p.push(p);take.dev.push(s.dev);take.di.push(s.di);return s}
+
+function sample(){
+  an.getFloatTimeDomainData(tb);
+  let m=NaN;if(rms(tb)>GATE){const f=yin(tb,ctx.sampleRate);if(f)m=to440(f)-a4off()}
+  mb.push(m);if(mb.length>5)mb.shift();
+  let p=NaN;if(isFinite(m)){const v=mb.filter(isFinite).sort((a,b)=>a-b);p=v[v.length>>1]}
+  const now=ctx.currentTime-take.t0,x=take.ref?take.pos0+now-num('lat',0.0001)/1000:now;
+  const s=push(x,p);
+  if(fc%2==0)show(p,s,x);
+}
+const colFor=d=>!isFinite(d)?cols.mu:Math.abs(d)<=tol()?cols.ok:Math.abs(d)<=2*tol()?cols.wa:cols.bd;
+const sg=v=>nf((v>0?'+':v<0?'−':'')+Math.abs(Math.round(v)));
+function show(p,s,x){
+  if(!isFinite(p)){$('note').style.opacity=.4;$('state').textContent=take.ref&&!isFinite(refAt(x))?t('silent'):t('listen');return}
+  $('note').style.opacity=1;
+  $('hz').textContent=nf((a4()*Math.pow(2,(p-6900)/1200)).toFixed(1))+t('hz');
+  if(!isFinite(s.dev)){$('note').textContent=pcName(p);$('cents').textContent='–';$('state').textContent=t('silent');return}
+  const o=Math.floor(Math.round(s.tgt)/1200)-1;
+  $('note').textContent=pcName(s.tgt)+' '+nf(o);
+  $('cents').textContent=sg(s.dev)+'¢';$('cents').style.color=colFor(s.dev);
+  $('needle').style.left=(50+Math.max(-50,Math.min(50,s.dev)))+'%';
+  $('state').textContent=(Math.abs(s.dev)<=tol()?t('inT'):s.dev>0?t('sharp'):t('flat'))+(take.ref?t('vsR'):t('vsS'));
+}
+
+function readCols(){
+  const pr=document.createElement('i');document.body.appendChild(pr);
+  for(const n of['ink','mu','ln','tq','sf','ok','wa','bd','rf']){pr.style.color=`var(--${n})`;cols[n]=getComputedStyle(pr).color}
+  pr.remove();
+}
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1;
+  if(!W||!H)return;
+  if(cv.width!=Math.round(W*r)||cv.height!=Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+  g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
+  const T=take,L=lang=='fa'?70:50;let x0=0,x1=8,y0,y1,ph=null;
+  if(run){
+    const now=ctx.currentTime-T.t0;
+    if(T.ref){ph=T.pos0+now;x0=ph-6;x1=ph+3}else{x0=now-8;x1=now}
+    let c=NaN;for(let i=T.p.length-1;i>=0&&i>T.p.length-60;i--)if(isFinite(T.p[i])){c=T.p[i];break}
+    if(!isFinite(c)&&T.ref)c=refAt(ph)+shift;
+    if(isFinite(c))yc+=(c-yc)*0.06;
+    y0=yc-750;y1=yc+750;
+  }else if(T&&T.t.length>1){
+    x0=T.t[0];x1=Math.max(T.t[T.t.length-1],x0+1);
+    let lo=1e9,hi=-1e9;for(const v of T.p)if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+    if(lo>hi){lo=yc-600;hi=yc+600}
+    const c=(lo+hi)/2,h=Math.max(hi-lo+400,1200)/2;y0=c-h;y1=c+h;
+  }else{y0=yc-750;y1=yc+750}
+  const X=v=>L+(v-x0)/(x1-x0)*(W-L-6),Y=m=>H-(m-y0)/(y1-y0)*H;
+  g.font='12px Vazirmatn,system-ui,sans-serif';g.textBaseline='middle';g.direction='ltr';g.textAlign='left';
+  let lastY=1e9;
+  for(let o=Math.floor(y0/1200);o<=Math.ceil(y1/1200);o++)for(let i=deg.length-1;i>=0;i--){
+    const m=o*1200+deg[i].pc;if(m<y0||m>y1)continue;const y=Y(m),tonic=deg[i].c==0;
+    g.strokeStyle=tonic?cols.sf:cols.ln;g.lineWidth=tonic?2:1;g.beginPath();g.moveTo(L,y);g.lineTo(W,y);g.stroke();
+    if(Math.abs(y-lastY)>=13||tonic){g.fillStyle=tonic?cols.sf:cols.mu;g.fillText(deg[i].sh+(lang=='fa'?' ':'')+nf(o-1),4,y);lastY=y}
+  }
+  const refShown=ref&&(run?T.ref:(T?T.ref:isRef()));
+  if(refShown){
+    const i0=Math.max(0,Math.floor(x0/ref.hop)),i1=Math.min(ref.p.length-1,Math.ceil(x1/ref.hop)),st=Math.max(1,Math.floor((i1-i0)/(W*1.5))),off=a4off();
+    g.strokeStyle=cols.rf;g.lineWidth=7;g.lineCap='round';g.lineJoin='round';g.beginPath();
+    let prev=NaN;
+    for(let i=i0;i<=i1;i+=st){const v=ref.p[i]-off+shift;if(isFinite(v)&&isFinite(prev)&&Math.abs(v-prev)<250)g.lineTo(X(i*ref.hop),Y(v));else if(isFinite(v))g.moveTo(X(i*ref.hop),Y(v));prev=v}
+    g.stroke();
+  }
+  if(T&&T.t.length){
+    const P={};let i0=0;
+    if(run){i0=T.t.length-1;while(i0>0&&T.t[i0]>x0)i0--}
+    const st=run?1:Math.max(1,Math.floor(T.t.length/(W*2)));
+    for(let i=i0+st;i<T.t.length;i+=st){
+      const a=T.p[i-st],b=T.p[i];
+      if(!isFinite(a)||!isFinite(b)||Math.abs(a-b)>250||T.t[i]-T.t[i-st]>0.25*st)continue;
+      const c=colFor(T.dev[i]);(P[c]=P[c]||[]).push(X(T.t[i-st]),Y(a),X(T.t[i]),Y(b));
+    }
+    g.lineWidth=3;g.lineCap='round';
+    for(const c in P){g.strokeStyle=c;g.beginPath();const s=P[c];for(let k=0;k<s.length;k+=4){g.moveTo(s[k],s[k+1]);g.lineTo(s[k+2],s[k+3])}g.stroke()}
+  }
+  if(ph!==null){g.strokeStyle=cols.sf;g.lineWidth=2;g.beginPath();g.moveTo(X(ph),0);g.lineTo(X(ph),H);g.stroke()}
+  if(!run&&!(T&&T.t.length)){g.fillStyle=cols.mu;g.textAlign='center';g.direction=lang=='fa'?'rtl':'ltr';g.fillText(t('empty'),L+(W-L)/2,H/2)}
+}
+
+function stats(){
+  const T=take,el=$('stats'),ds=T.dev.filter(isFinite);
+  if(!ds.length){el.innerHTML=`<h2>${FA_(`take`)}</h2><p class="hint" style="margin:0">${t(T.ref?'noPR':'noP')}</p>`;return}
+  const tl=tol(),inT=100*ds.filter(d=>Math.abs(d)<=tl).length/ds.length,abs=ds.reduce((a,d)=>a+Math.abs(d),0)/ds.length,mean=ds.reduce((a,d)=>a+d,0)/ds.length;
+  const per=deg.map(()=>({n:0,s:0}));T.di.forEach((di,i)=>{if(di>=0&&isFinite(T.dev[i])){per[di].n++;per[di].s+=T.dev[i]}});
+  const rows=per.map((q,i)=>{if(!q.n)return'';const v=q.s/q.n,w=Math.min(50,Math.abs(v)),c=colFor(v);
+    return`<div class="bar"><span>${deg[i].name}</span><div class="tr" dir="ltr"><i style="left:${v<0?50-w:50}%;width:${w}%;background:${c}"></i></div><em dir="ltr">${sg(v)}¢</em></div>`}).join('');
+  el.innerHTML=`<h2>${FA_('take')} <small>${t('vs')[T.ref]} · ${mmss(T.t[T.t.length-1]-T.t[0])}</small></h2>
+  <div class="figs"><div><b>${pct(inT)}</b><span>${t('within')}${nf(tl)}${t('cent')}</span></div><div><b dir="ltr">${nf(Math.round(abs))}¢</b><span>${t('avg')}</span></div><div><b dir="ltr">${sg(mean)}¢</b><span>${Math.abs(mean)<3?t('tNone'):mean>0?t('tSharp'):t('tFlat')}</span></div></div>
+  <h2>${t('each')} <small>${t('eachS')}</small></h2>${rows}<p class="hint">${t('bars')}${T.ref?t('byRef'):''}</p>`;
+}
+const FA_=k=>(lang=='fa'?FA:EN)[k];
+
+function msg(x){$('msg').textContent=x}
+function micMsg(e){
+  let top=false;try{top=window.top!==window.self}catch(x){top=true}
+  if(top)return t('frame');
+  if(!window.isSecureContext)return t('insecure');
+  if(e&&(e.name=='NotAllowedError'||e.name=='SecurityError'))return t('denied');
+  return t('micErr')+(e&&(e.message||e.name)||e);
+}
+async function startMic(){
+  ensureCtx();await ctx.resume();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NotAllowedError'};
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const s=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=2048;s.connect(an);tb=new Float32Array(an.fftSize);
+}
+function stopMic(){if(stream)stream.getTracks().forEach(x=>x.stop());stream=null;an=null}
+function newTake(r){take={ref:r,t:[],p:[],dev:[],di:[],t0:0,pos0:r?+$('pos').value:0};mb=[];octs=[];shift=0}
+function label(){$('go').textContent=run?t('stop'):isRef()?t('play'):t('start');$('go').classList.toggle('on',run)}
+
+$('go').onclick=async()=>{
+  if(run)return stop();
+  msg('');
+  if(isRef()&&!ref){msg(t('needRef'));return}
+  try{await startMic()}catch(e){msg(micMsg(e));return}
+  newTake(isRef());
+  if(take.ref){
+    src=ctx.createBufferSource();src.buffer=ref.buf;gain=ctx.createGain();gain.gain.value=+$('vol').value;
+    src.connect(gain);gain.connect(ctx.destination);src.onended=()=>{if(run)stop()};src.start(0,take.pos0);
+  }
+  take.t0=ctx.currentTime;run=true;label();$('state').textContent=t('listen');
+};
+function stop(){
+  run=false;if(src){src.onended=null;try{src.stop()}catch(e){}src=null}
+  stopMic();label();stats();dirty=true;$('state').textContent=t('stopped');
+}
+function refText(){const v=ref.p.filter(isFinite).length;return`${ref.name} · ${mmss(ref.dur)} · ${t('found')}${pct(100*v/ref.p.length)}${t('ofSong')}`}
+
+$('refIn').onchange=async()=>{
+  const f=$('refIn').files[0];if(!f)return;if(run)stop();
+  const info=$('refInfo');info.textContent=t('reading');
+  try{
+    ref=await analyze(f,p=>info.textContent=t('finding')+pct(p*100));
+    info.textContent=refText();
+    $('pos').max=Math.max(0,Math.floor(ref.dur-1));$('pos').value=0;$('posT').textContent=mmss(0);
+    $('mref').checked=true;modeUI();save();
+  }catch(e){ref=null;info.textContent=t('bad')}
+  dirty=true;
+};
+$('recIn').onchange=async()=>{
+  const f=$('recIn').files[0];if(!f)return;if(run)stop();
+  const info=$('recInfo');info.textContent=t('reading');
+  try{
+    const r=await analyze(f,p=>info.textContent=t('analyzing')+pct(p*100));
+    newTake(isRef()&&!!ref);const off=a4off();
+    for(let i=0;i<r.p.length;i++)push(take.pos0+i*r.hop,r.p[i]-off);
+    info.textContent=f.name+' · '+mmss(r.dur);stats();dirty=true;
+    $('state').textContent=t('recDone');
+  }catch(e){info.textContent=t('bad')}
+};
+$('pos').oninput=()=>{$('posT').textContent=mmss(+$('pos').value)};
+$('vol').oninput=()=>{if(gain)gain.gain.value=+$('vol').value};
+$('pre').onchange=()=>{const i=+$('pre').value;if(i!=CUSTOM)$('steps').value=PRE[i][2];updDeg()};
+$('steps').oninput=()=>{$('pre').value=CUSTOM;updDeg()};
+for(const id of['a4','kor','ton','acc','tol'])$(id).addEventListener('input',()=>{updDeg();if(take&&!run)stats()});
+function modeUI(){$('refSet').classList.toggle('hide',!isRef());label();dirty=true}
+$('mscale').onchange=$('mref').onchange=modeUI;
+document.addEventListener('input',save);document.addEventListener('change',save);
+
+function setLang(l){
+  lang=l;const fa=l=='fa',h=document.documentElement;h.lang=l;h.dir=fa?'rtl':'ltr';
+  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=FA_(e.dataset.i));
+  const tv=$('ton').value||7,pv=$('pre').value||0;
+  $('ton').innerHTML=(fa?NMF:NM).map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+  $('pre').innerHTML=PRE.map((p,i)=>`<option value="${i}">${fa?p[1]:p[0]}</option>`).join('');
+  $('ton').value=tv;$('pre').value=pv;
+  [...$('acc').options].forEach((o,i)=>o.textContent=t(['nat','koron','sori'][i]));
+  $('lang').textContent=fa?'English':'فارسی';$('lang').lang=fa?'en':'fa';
+  $('recInfo').textContent=t('recHint');if(ref)$('refInfo').textContent=refText();
+  $('posT').textContent=mmss(+$('pos').value);
+  if(!run&&!take)$('state').textContent=t('idle');
+  updDeg();label();if(take&&!run)stats();dirty=true;
+}
+$('lang').onclick=()=>{setLang(lang=='fa'?'en':'fa');save()};
+
+new ResizeObserver(()=>dirty=true).observe(cv);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readCols();dirty=true});
+new MutationObserver(()=>{readCols();dirty=true}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+function loop(){requestAnimationFrame(loop);fc++;if(run&&an)sample();if(run||dirty){draw();dirty=false}}
+
+$('steps').value=PRE[0][2];
+setLang('en');
+for(const k in saved){const e=$(k);if(!e)continue;if(typeof saved[k]=='boolean')e.checked=saved[k];else e.value=saved[k]}
+if(saved.mref===false)$('mscale').checked=true;
+readCols();setLang(saved.lang=='fa'?'fa':'en');modeUI();loop();
+document.fonts&&document.fonts.ready.then(()=>dirty=true);
+}
+</script>
+</body>
+</html>
