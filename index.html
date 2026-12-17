@@ -334,7 +334,7 @@ async function startMic(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NotAllowedError'};
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   // iOS Safari: an AudioContext made before the mic opens can read it at the wrong sample rate (pitch shifted). Make a fresh one now.
-  const sr=(stream.getAudioTracks()[0].getSettings||(()=>({})))().sampleRate,AC=window.AudioContext||window.webkitAudioContext;
+  const tr=stream.getAudioTracks()[0],sr=tr&&tr.getSettings?tr.getSettings().sampleRate:0,AC=window.AudioContext||window.webkitAudioContext;
   if(ctx)try{await ctx.close()}catch(e){}
   try{ctx=sr?new AC({sampleRate:sr}):new AC()}catch(e){ctx=new AC()}
   await ctx.resume();
