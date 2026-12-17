@@ -226,7 +226,7 @@ function draw(){
  $('big').innerHTML=staffSVG(sig,420,150,16,90);
  const parts=PICK.filter(j=>sig[j]).map(j=>nm(j,sig[j]));
  $('sigtxt').textContent=parts.length?'سرکلید: '+parts.join('، '):'بدون علامت';
- $('pick').innerHTML=PICK.map(j=>`<div class="row"><b>${FA[j]}</b><div class="seg">${[2,1,0,-1,-2].map(a=>`<button data-j="${j}" data-a="${a}" class="${sig[j]===a?'on':''} ${a===1||a===-1?'q':''}" aria-pressed="${sig[j]===a}"><i>${a===2?'♯':a===-2?'♭':a===0?'♮':''}</i>${a===0?'بکار':ACC[a]}</button>`).join('')}</div></div>`).join('');
+ $('pick').innerHTML=[0,1,2,3,4,5,6].map(j=>`<div class="row"><b>${FA[j]}</b><div class="seg">${[2,1,0,-1,-2].map(a=>`<button data-j="${j}" data-a="${a}" class="${sig[j]===a?'on':''} ${a===1||a===-1?'q':''}" aria-pressed="${sig[j]===a}"><i>${a===2?'♯':a===-2?'♭':a===0?'♮':''}</i>${a===0?'بکار':ACC[a]}</button>`).join('')}</div></div>`).join('');
  results();
 }
 
